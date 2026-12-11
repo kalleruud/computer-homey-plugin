@@ -1,4 +1,5 @@
 import net from 'node:net'
+import os from 'node:os'
 
 import {
   DEFAULTS,
@@ -13,6 +14,7 @@ type RawComputerSettings = {
   batteryMonitoring?: unknown
   ipAddress?: unknown
   macAddress?: unknown
+  wolBroadcastAddress?: unknown
   pollIntervalSeconds?: unknown
   startupMode?: unknown
   customPowerOnCommand?: unknown
@@ -38,6 +40,7 @@ const ERROR_KEYS = {
   computerIpInvalid: 'errors.computerIpInvalid',
   computerMacRequired: 'errors.computerMacRequired',
   computerMacInvalid: 'errors.computerMacInvalid',
+  wolBroadcastInvalid: 'errors.wolBroadcastInvalid',
   sshPortInvalid: 'errors.sshPortInvalid',
   sshUsernameRequired: 'errors.sshUsernameRequired',
   sshPasswordRequired: 'errors.sshPasswordRequired',
@@ -54,6 +57,7 @@ export function getComputerSettings(
     batteryMonitoring: settings.batteryMonitoring === true,
     ipAddresses: parseCommaSeparatedSegments(settings.ipAddress),
     macAddresses: parseCommaSeparatedSegments(settings.macAddress),
+    wolBroadcastAddress: getTrimmedString(settings.wolBroadcastAddress),
     pollIntervalSeconds: clampPollInterval(settings.pollIntervalSeconds),
     startupMode: getStartupMode(settings.startupMode),
     customPowerOnCommand: getTrimmedString(settings.customPowerOnCommand),
@@ -73,14 +77,52 @@ export function getComputerSettings(
   }
 }
 
-export function inferWolBroadcastAddress(ipAddress: string): string {
+/**
+ * Returns the addresses a Wake-on-LAN packet for `ipAddress` is sent to: the
+ * configured override, or the directed broadcast of the Homey subnet that
+ * contains the computer (a /24 guess when none does), plus the limited
+ * broadcast so the packet still reaches the local segment if that guess is wrong.
+ */
+export function getWolBroadcastAddresses(
+  ipAddress: string,
+  broadcastOverride: string
+): string[] {
+  const directedBroadcast =
+    broadcastOverride || inferWolBroadcastAddress(ipAddress)
+
+  return [...new Set([directedBroadcast, DEFAULTS.WOL_BROADCAST_ADDRESS])]
+}
+
+function inferWolBroadcastAddress(ipAddress: string): string {
   if (net.isIP(ipAddress) !== 4) {
     return DEFAULTS.WOL_BROADCAST_ADDRESS
+  }
+
+  const target = ipv4ToNumber(ipAddress)
+  for (const networkInterface of Object.values(os.networkInterfaces()).flat()) {
+    if (networkInterface?.family !== 'IPv4' || networkInterface.internal) {
+      continue
+    }
+
+    const mask = ipv4ToNumber(networkInterface.netmask)
+    if ((ipv4ToNumber(networkInterface.address) & mask) === (target & mask)) {
+      return numberToIpv4((target & mask) | ~mask)
+    }
   }
 
   const octets = ipAddress.split('.')
   octets[3] = '255'
   return octets.join('.')
+}
+
+function ipv4ToNumber(ipAddress: string): number {
+  return ipAddress
+    .split('.')
+    .reduce((value, octet) => (value << 8) | Number(octet), 0)
+}
+
+function numberToIpv4(value: number): string {
+  return [24, 16, 8, 0].map(shift => (value >>> shift) & 0xff).join('.')
 }
 
 export function getPollIntervalMs(settings: ComputerDriverSettings): number {
@@ -125,6 +167,13 @@ export function assertCanWake(settings: ComputerDriverSettings) {
     if (!isValidMacAddress(macAddress)) {
       throw new Error(ERROR_KEYS.computerMacInvalid)
     }
+  }
+
+  if (
+    settings.wolBroadcastAddress.length > 0 &&
+    net.isIP(settings.wolBroadcastAddress) !== 4
+  ) {
+    throw new Error(ERROR_KEYS.wolBroadcastInvalid)
   }
 
   if (settings.customPowerOnCommand.length > 0) {

@@ -35,6 +35,19 @@
         "highlight": true
       },
       {
+        "id": "wolBroadcastAddress",
+        "type": "text",
+        "label": {
+          "en": "Wake-on-LAN broadcast address",
+          "no": "Wake-on-LAN-kringkastingsadresse"
+        },
+        "hint": {
+          "en": "Optional. Leave empty to detect it from Homey's network. Set it if Wake-on-LAN does not work, e.g. 192.168.71.255 for 192.168.68.0/22.",
+          "no": "Valgfritt. La stå tom for å finne den fra Homeys nettverk. Fyll inn hvis Wake-on-LAN ikke fungerer, f.eks. 192.168.71.255 for 192.168.68.0/22."
+        },
+        "value": ""
+      },
+      {
         "id": "monitoringMethod",
         "type": "dropdown",
         "label": {
