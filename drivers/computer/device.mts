@@ -8,6 +8,7 @@ import {
   assertCanShutdown,
   assertCanWake,
   getComputerSettings,
+  getDropdownSettingRepairs,
 } from '../../src/computer/settings.js'
 import { ensureCapabilities } from '../../src/lib.js'
 import type { Capability, DeviceSettingsEvent } from '../../src/types.js'
@@ -15,6 +16,7 @@ import type { Capability, DeviceSettingsEvent } from '../../src/types.js'
 export default class ComputerDevice extends Homey.Device {
   override async onInit() {
     this.log('Computer device has been initialized')
+    await this.repairDropdownSettings()
     await ensureCapabilities(this)
     await resetBattery(this)
 
@@ -33,6 +35,17 @@ export default class ComputerDevice extends Homey.Device {
     )
 
     await startPolling(this)
+  }
+
+  private async repairDropdownSettings() {
+    const repairs = getDropdownSettingRepairs(this.getSettings())
+    if (Object.keys(repairs).length === 0) return
+    try {
+      await this.setSettings(repairs)
+      this.log('Stored missing dropdown settings', Object.keys(repairs))
+    } catch (error) {
+      this.error('Failed to store missing dropdown settings', error)
+    }
   }
 
   override onAdded() {
