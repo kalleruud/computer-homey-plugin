@@ -529,6 +529,8 @@ class FakeDevice {
   homey = createHomeyRuntime()
   logs: unknown[][] = []
   settings: FakeSettings = {}
+  setSettingsCalls: FakeSettings[] = []
+  setSettingsError?: Error
   unsetWarningCalls = 0
   warning?: string
   warningCalls: string[] = []
@@ -579,6 +581,12 @@ class FakeDevice {
   async setCapabilityValue(capability: string, value: number | boolean | null) {
     this.capabilitySetCalls.push({ capability, value })
     this.capabilityValues.set(capability, value)
+  }
+
+  async setSettings(settings: FakeSettings) {
+    this.setSettingsCalls.push(settings)
+    if (this.setSettingsError) throw this.setSettingsError
+    this.settings = { ...this.settings, ...settings }
   }
 
   async setWarning(warning: string) {
@@ -853,6 +861,55 @@ describe('ComputerDriver', () => {
 })
 
 describe('ComputerDevice', () => {
+  it('stores default dropdown values for devices paired before the settings existed', async () => {
+    const device = createDevice({
+      ipAddress: '192.168.1.20',
+      macAddress: 'AA:BB:CC:DD:EE:FF',
+      targetOs: 'windows',
+    })
+    await device.onInit()
+    expect(device.setSettingsCalls).toEqual([
+      { monitoringMethod: 'ssh-ping', startupMode: 'wol' },
+    ])
+    expect(device.settings).toMatchObject({
+      monitoringMethod: 'ssh-ping',
+      startupMode: 'wol',
+      targetOs: 'windows',
+    })
+  })
+
+  it('leaves valid dropdown values untouched and replaces invalid ones', async () => {
+    const valid = createDevice({
+      ipAddress: '192.168.1.20',
+      monitoringMethod: 'icmp',
+      startupMode: 'ssh',
+      targetOs: 'macos',
+    })
+    await valid.onInit()
+    expect(valid.setSettingsCalls).toEqual([])
+
+    const invalid = createDevice({
+      ipAddress: '192.168.1.20',
+      monitoringMethod: 'icmp',
+      startupMode: 'magic',
+      targetOs: 'beos',
+    })
+    await invalid.onInit()
+    expect(invalid.setSettingsCalls).toEqual([
+      { startupMode: 'wol', targetOs: 'linux' },
+    ])
+  })
+
+  it('keeps initializing when storing dropdown defaults fails', async () => {
+    const device = createDevice({ ipAddress: '192.168.1.20' })
+    device.setSettingsError = new Error('busy')
+    await device.onInit()
+    expect(device.errorCalls[0]?.[0]).toBe(
+      'Failed to store missing dropdown settings'
+    )
+    expect(device.capabilityListeners.has('poweron')).toBe(true)
+  })
+
   it('decrypts a key once per multi-address operation and shares the parsed key', async () => {
     const { private: privateKey } = sshUtils.generateKeyPairSync('ed25519')
     const parse = spyOn(sshUtils, 'parseKey')
