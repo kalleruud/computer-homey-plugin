@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { NetworkInterfaceInfo } from 'node:os'
 import * as actualOs from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PublicKeyAuthMethod } from 'ssh2'
 import { utils as sshUtils } from 'ssh2'
@@ -1170,11 +1171,11 @@ describe('ComputerDevice', () => {
     expect(runtime.bindCount).toBe(2)
     expect(runtime.broadcastCalls).toEqual([true, true])
     expect(runtime.sentPackets).toHaveLength(2)
-    expect(runtime.sentPackets[1]?.address).toBe('255.255.255.255')
-    expect(runtime.sentPackets[0]).toMatchObject({
-      address: '192.168.10.255',
-      port: 9,
-    })
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.10.255',
+      '255.255.255.255',
+    ])
+    expect(runtime.sentPackets[0]?.port).toBe(9)
     expect(runtime.sentPackets[0]?.packet).toHaveLength(102)
   })
 
@@ -1202,6 +1203,16 @@ describe('ComputerDevice', () => {
 
   it('uses the broadcast address of the matching Homey subnet', async () => {
     runtime.networkInterfaces = {
+      docker0: [
+        {
+          address: '172.17.0.1',
+          cidr: '172.17.0.1/16',
+          family: 'IPv4',
+          internal: false,
+          mac: '02:42:00:00:00:01',
+          netmask: '255.255.0.0',
+        },
+      ],
       lo: [
         {
           address: '127.0.0.1',
@@ -1891,7 +1902,7 @@ describe('Laptop battery monitoring', () => {
 
   it('uses the lowest percentage for charge-only batteries with different voltages', async () => {
     const { device } = await laptop()
-    const root = mkdtempSync(join(actualOs.tmpdir(), 'battery-'))
+    const root = mkdtempSync(join(tmpdir(), 'battery-'))
     try {
       for (const [name, percent, remaining, full, voltage] of [
         ['BAT0', 20, 200, 1000, 12000000],
