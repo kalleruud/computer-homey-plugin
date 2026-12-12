@@ -4,8 +4,21 @@ import { DEFAULTS } from '../constants.js'
 import { ComputerDriverSettings } from '../types.js'
 import { getWolBroadcastAddresses, parseMacAddress } from './settings.js'
 
-export async function sendWakeOnLan(settings: ComputerDriverSettings) {
-  await Promise.all(
+type WolSendFailure = {
+  address: string
+  error: unknown
+  macAddress: string
+}
+
+/**
+ * Sends a magic packet for every MAC address. Each MAC must reach at least one
+ * broadcast destination, or this rejects. Resolves with the destinations that
+ * failed for MAC addresses that were still sent elsewhere.
+ */
+export async function sendWakeOnLan(
+  settings: ComputerDriverSettings
+): Promise<WolSendFailure[]> {
+  const failuresPerMac = await Promise.all(
     settings.macAddresses.map(async (macAddressString, index) => {
       const macAddress = parseMacAddress(macAddressString)
       const magicPacket = Buffer.alloc(6 + 16 * macAddress.length, 0xff)
@@ -28,8 +41,22 @@ export async function sendWakeOnLan(settings: ComputerDriverSettings) {
       if (results.every(result => result.status === 'rejected')) {
         throw results[0]?.reason
       }
+
+      return results.flatMap((result, resultIndex) =>
+        result.status === 'rejected'
+          ? [
+              {
+                address: wolBroadcastAddresses[resultIndex] ?? '',
+                error: result.reason,
+                macAddress: macAddressString,
+              },
+            ]
+          : []
+      )
     })
   )
+
+  return failuresPerMac.flat()
 }
 
 function sendMagicPacket(magicPacket: Buffer, wolBroadcastAddress: string) {

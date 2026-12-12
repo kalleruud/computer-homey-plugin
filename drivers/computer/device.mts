@@ -87,7 +87,13 @@ export default class ComputerDevice extends Homey.Device {
       if (settings.startupMode === 'ssh') {
         await powerOnOverSsh(settings)
       } else {
-        await sendWakeOnLan(settings)
+        const failures = await sendWakeOnLan(settings)
+        for (const { address, error, macAddress } of failures) {
+          this.log(
+            `Wake-on-LAN packet for ${macAddress} to ${address} failed; sent to other destinations`,
+            error
+          )
+        }
       }
     } catch (error) {
       if (isErrorWithTranslationKey(error)) {

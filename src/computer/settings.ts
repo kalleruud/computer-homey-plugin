@@ -79,6 +79,8 @@ export function getComputerSettings(
  * directed broadcast of the Homey subnet that contains the computer (a /24
  * guess when none does), plus the limited broadcast so the packet still
  * reaches the local segment if that guess is wrong.
+ *
+ * `ipAddress` must be a valid IPv4 address; `assertCanWake` validates it.
  */
 export function getWolBroadcastAddresses(ipAddress: string): string[] {
   return [
@@ -90,20 +92,33 @@ export function getWolBroadcastAddresses(ipAddress: string): string[] {
 }
 
 function inferWolBroadcastAddress(ipAddress: string): string {
-  if (net.isIP(ipAddress) !== 4) {
-    return DEFAULTS.WOL_BROADCAST_ADDRESS
-  }
-
   const target = ipv4ToNumber(ipAddress)
+  let bestMask: number | undefined
+
   for (const networkInterface of Object.values(os.networkInterfaces()).flat()) {
     if (networkInterface?.family !== 'IPv4' || networkInterface.internal) {
       continue
     }
 
+    // A /0 or /32 mask comes from a VPN or tunnel and has no usable directed
+    // broadcast.
     const mask = ipv4ToNumber(networkInterface.netmask)
-    if ((ipv4ToNumber(networkInterface.address) & mask) === (target & mask)) {
-      return numberToIpv4((target & mask) | ~mask)
+    if (mask === 0 || mask === -1) {
+      continue
     }
+
+    // Masks are contiguous, so a larger unsigned value is a longer prefix.
+    const isMoreSpecific = bestMask === undefined || mask >>> 0 > bestMask >>> 0
+    if (
+      isMoreSpecific &&
+      (ipv4ToNumber(networkInterface.address) & mask) === (target & mask)
+    ) {
+      bestMask = mask
+    }
+  }
+
+  if (bestMask !== undefined) {
+    return numberToIpv4((target & bestMask) | ~bestMask)
   }
 
   const octets = ipAddress.split('.')
