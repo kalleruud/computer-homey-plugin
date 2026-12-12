@@ -1277,7 +1277,7 @@ describe('ComputerDevice', () => {
     await device.startComputer()
 
     expect(device.logs).toContainEqual([
-      'Wake-on-LAN packet for AA:BB:CC:DD:EE:FF to 192.168.10.255 failed; sent to other destinations',
+      'Wake-on-LAN packet for AA:BB:CC:DD:EE:FF to 192.168.10.255 failed',
       new Error('send to 192.168.10.255 failed'),
     ])
 
@@ -1307,6 +1307,11 @@ describe('ComputerDevice', () => {
     expect(runtime.sentPackets.map(packet => packet.address)).toContain(
       '192.168.1.255'
     )
+    // The second MAC reached 192.168.1.255, but its failed limited broadcast is still logged.
+    expect(device.logs).toContainEqual([
+      'Wake-on-LAN packet for 11-22-33-44-55-66 to 255.255.255.255 failed',
+      new Error('send to 255.255.255.255 failed'),
+    ])
   })
 
   it('falls back to a /24 guess when no Homey subnet contains the computer', async () => {
