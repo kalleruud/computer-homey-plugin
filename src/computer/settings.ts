@@ -14,7 +14,6 @@ type RawComputerSettings = {
   batteryMonitoring?: unknown
   ipAddress?: unknown
   macAddress?: unknown
-  wolBroadcastAddress?: unknown
   pollIntervalSeconds?: unknown
   startupMode?: unknown
   customPowerOnCommand?: unknown
@@ -40,7 +39,6 @@ const ERROR_KEYS = {
   computerIpInvalid: 'errors.computerIpInvalid',
   computerMacRequired: 'errors.computerMacRequired',
   computerMacInvalid: 'errors.computerMacInvalid',
-  wolBroadcastInvalid: 'errors.wolBroadcastInvalid',
   sshPortInvalid: 'errors.sshPortInvalid',
   sshUsernameRequired: 'errors.sshUsernameRequired',
   sshPasswordRequired: 'errors.sshPasswordRequired',
@@ -57,7 +55,6 @@ export function getComputerSettings(
     batteryMonitoring: settings.batteryMonitoring === true,
     ipAddresses: parseCommaSeparatedSegments(settings.ipAddress),
     macAddresses: parseCommaSeparatedSegments(settings.macAddress),
-    wolBroadcastAddress: getTrimmedString(settings.wolBroadcastAddress),
     pollIntervalSeconds: clampPollInterval(settings.pollIntervalSeconds),
     startupMode: getStartupMode(settings.startupMode),
     customPowerOnCommand: getTrimmedString(settings.customPowerOnCommand),
@@ -79,18 +76,17 @@ export function getComputerSettings(
 
 /**
  * Returns the addresses a Wake-on-LAN packet for `ipAddress` is sent to: the
- * configured override, or the directed broadcast of the Homey subnet that
- * contains the computer (a /24 guess when none does), plus the limited
- * broadcast so the packet still reaches the local segment if that guess is wrong.
+ * directed broadcast of the Homey subnet that contains the computer (a /24
+ * guess when none does), plus the limited broadcast so the packet still
+ * reaches the local segment if that guess is wrong.
  */
-export function getWolBroadcastAddresses(
-  ipAddress: string,
-  broadcastOverride: string
-): string[] {
-  const directedBroadcast =
-    broadcastOverride || inferWolBroadcastAddress(ipAddress)
-
-  return [...new Set([directedBroadcast, DEFAULTS.WOL_BROADCAST_ADDRESS])]
+export function getWolBroadcastAddresses(ipAddress: string): string[] {
+  return [
+    ...new Set([
+      inferWolBroadcastAddress(ipAddress),
+      DEFAULTS.WOL_BROADCAST_ADDRESS,
+    ]),
+  ]
 }
 
 function inferWolBroadcastAddress(ipAddress: string): string {
@@ -167,13 +163,6 @@ export function assertCanWake(settings: ComputerDriverSettings) {
     if (!isValidMacAddress(macAddress)) {
       throw new Error(ERROR_KEYS.computerMacInvalid)
     }
-  }
-
-  if (
-    settings.wolBroadcastAddress.length > 0 &&
-    net.isIP(settings.wolBroadcastAddress) !== 4
-  ) {
-    throw new Error(ERROR_KEYS.wolBroadcastInvalid)
   }
 
   if (settings.customPowerOnCommand.length > 0) {

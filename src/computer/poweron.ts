@@ -16,8 +16,7 @@ export async function sendWakeOnLan(settings: ComputerDriverSettings) {
 
       const ipIndex = Math.min(index, settings.ipAddresses.length - 1)
       const wolBroadcastAddresses = getWolBroadcastAddresses(
-        settings.ipAddresses[ipIndex] ?? '',
-        settings.wolBroadcastAddress
+        settings.ipAddresses[ipIndex] ?? ''
       )
 
       const results = await Promise.allSettled(
