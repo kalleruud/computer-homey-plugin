@@ -74,6 +74,32 @@ export function getComputerSettings(
   }
 }
 
+const DROPDOWN_SETTING_KEYS = [
+  'monitoringMethod',
+  'startupMode',
+  'targetOs',
+] as const
+
+type DropdownSettingKey = (typeof DROPDOWN_SETTING_KEYS)[number]
+
+/**
+ * Devices paired before a dropdown setting existed have no stored value for
+ * it, so Homey shows "–". Returns the effective values for each dropdown whose
+ * stored value is missing or invalid, so they can be written back.
+ */
+export function getDropdownSettingRepairs(
+  settings: RawComputerSettings
+): Partial<Record<DropdownSettingKey, string>> {
+  const effective = getComputerSettings(settings)
+  const repairs: Partial<Record<DropdownSettingKey, string>> = {}
+  for (const key of DROPDOWN_SETTING_KEYS) {
+    if (settings[key] !== effective[key]) {
+      repairs[key] = effective[key]
+    }
+  }
+  return repairs
+}
+
 /**
  * Returns the addresses a Wake-on-LAN packet for `ipAddress` is sent to: the
  * directed broadcast of the Homey subnet that contains the computer (a /24
