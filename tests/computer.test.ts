@@ -337,8 +337,6 @@ const testTranslations = {
   errors: {
     computerIpInvalid: 'Computer IP must be a valid IPv4 address.',
     computerMacInvalid: 'Computer MAC must be a valid MAC address.',
-    wolBroadcastInvalid:
-      'Wake-on-LAN broadcast address must be a valid IPv4 address.',
     sshPortInvalid: 'SSH port must be between 1 and 65535.',
     sshUsernameRequired:
       'SSH username is required for shutdown and SSH power-on.',
@@ -1245,46 +1243,6 @@ describe('ComputerDevice', () => {
       '192.168.71.255',
       '255.255.255.255',
     ])
-  })
-
-  it('sends to the configured broadcast address override', async () => {
-    runtime.networkInterfaces = {
-      eth0: [
-        {
-          address: '192.168.68.10',
-          cidr: '192.168.68.10/22',
-          family: 'IPv4',
-          internal: false,
-          mac: '02:00:00:00:00:01',
-          netmask: '255.255.252.0',
-        },
-      ],
-    }
-    const device = createDevice({
-      ipAddress: '192.168.68.57',
-      macAddress: 'AA:BB:CC:DD:EE:FF',
-      wolBroadcastAddress: ' 192.168.68.255 ',
-    })
-
-    await device.startComputer()
-
-    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
-      '192.168.68.255',
-      '255.255.255.255',
-    ])
-  })
-
-  it('rejects an invalid broadcast address override before sending', async () => {
-    const device = createDevice({
-      ipAddress: '192.168.68.57',
-      macAddress: 'AA:BB:CC:DD:EE:FF',
-      wolBroadcastAddress: '192.168.71',
-    })
-
-    await expect(device.startComputer()).rejects.toThrow(
-      'Wake-on-LAN broadcast address must be a valid IPv4 address.'
-    )
-    expect(runtime.sentPackets).toEqual([])
   })
 
   it('succeeds when only one broadcast destination accepts the packet', async () => {

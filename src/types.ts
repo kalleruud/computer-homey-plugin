@@ -14,7 +14,6 @@ export type ComputerDriverSettings = {
   batteryMonitoring?: boolean
   ipAddresses: string[]
   macAddresses: string[]
-  wolBroadcastAddress: string
   pollIntervalSeconds: number
   startupMode: StartupMode
   customPowerOnCommand: string
