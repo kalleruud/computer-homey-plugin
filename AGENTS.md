@@ -1,6 +1,6 @@
 - NEVER push directly to `main` or `release/*` branches.
 
-- AWLAYS use the [/homey](.agents/skills/homey/SKILL.md) skill.
+- Follow the [Homey](#homey) section below.
 - Always run `bun check` and `bun test` after changes to check for errors
   - Run `bun fix` to auto-fix errors from `bun check`. All errors must be fixed before committing.
 - For files exporting a class extending Homey, use the `.mts` extension.
@@ -17,6 +17,25 @@
 - Each version must have a single-line entry keyed by `X.Y.Z`.
 - Keep changelog text concise, user-visible, and limited to a single sentence.
 - After each change, reflect the change in the latest changelog entry.
+
+## Homey
+
+This is a Homey app (Apps SDK v3). Homey is a smart home platform for controlling home automation devices.
+
+### SDK documentation (MCP)
+
+- Look up Homey Apps SDK APIs, manifest fields and CLI commands in the `homey` MCP server before relying on memory. It serves the official docs from https://apps.developer.homey.app.
+- It covers documentation only. To test on a device, follow [Testing on a real Homey](#testing-on-a-real-homey).
+- If no `homey` MCP server is available, set it up as a streamable HTTP server named `homey` with the URL `https://apps.developer.homey.app/~gitbook/mcp`:
+  - T3 Code: add it with T3 Code's MCP server settings for this project. Agents need a full-access thread for this, so otherwise ask the user to add it.
+  - Claude Code: `claude mcp add --transport http homey https://apps.developer.homey.app/~gitbook/mcp`
+  - Codex: `codex mcp add homey --url https://apps.developer.homey.app/~gitbook/mcp`
+  - Start a new session afterwards so the server loads. Until it is available, read the docs at https://apps.developer.homey.app.
+
+### Example apps
+
+- [community.unraid.api](https://github.com/ruaan-deysel/community.unraid.api)
+- [com-homey-unifinetwork](https://github.com/steffjenl/com-homey-unifinetwork) (advanced)
 
 ## Testing on a real Homey
 
