@@ -1,4 +1,5 @@
 import net from 'node:net'
+import os from 'node:os'
 
 import {
   DEFAULTS,
@@ -73,14 +74,51 @@ export function getComputerSettings(
   }
 }
 
-export function inferWolBroadcastAddress(ipAddress: string): string {
+/**
+ * Returns the addresses a Wake-on-LAN packet for `ipAddress` is sent to: the
+ * directed broadcast of the Homey subnet that contains the computer (a /24
+ * guess when none does), plus the limited broadcast so the packet still
+ * reaches the local segment if that guess is wrong.
+ */
+export function getWolBroadcastAddresses(ipAddress: string): string[] {
+  return [
+    ...new Set([
+      inferWolBroadcastAddress(ipAddress),
+      DEFAULTS.WOL_BROADCAST_ADDRESS,
+    ]),
+  ]
+}
+
+function inferWolBroadcastAddress(ipAddress: string): string {
   if (net.isIP(ipAddress) !== 4) {
     return DEFAULTS.WOL_BROADCAST_ADDRESS
+  }
+
+  const target = ipv4ToNumber(ipAddress)
+  for (const networkInterface of Object.values(os.networkInterfaces()).flat()) {
+    if (networkInterface?.family !== 'IPv4' || networkInterface.internal) {
+      continue
+    }
+
+    const mask = ipv4ToNumber(networkInterface.netmask)
+    if ((ipv4ToNumber(networkInterface.address) & mask) === (target & mask)) {
+      return numberToIpv4((target & mask) | ~mask)
+    }
   }
 
   const octets = ipAddress.split('.')
   octets[3] = '255'
   return octets.join('.')
+}
+
+function ipv4ToNumber(ipAddress: string): number {
+  return ipAddress
+    .split('.')
+    .reduce((value, octet) => (value << 8) | Number(octet), 0)
+}
+
+function numberToIpv4(value: number): string {
+  return [24, 16, 8, 0].map(shift => (value >>> shift) & 0xff).join('.')
 }
 
 export function getPollIntervalMs(settings: ComputerDriverSettings): number {
