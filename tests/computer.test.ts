@@ -135,6 +135,17 @@ const runtime: RuntimeState = {
   tcpOutcomes: [],
 }
 
+function ipv4Interface(address: string, netmask: string): NetworkInterfaceInfo {
+  return {
+    address,
+    cidr: null,
+    family: 'IPv4',
+    internal: false,
+    mac: '02:00:00:00:00:01',
+    netmask,
+  }
+}
+
 function resetRuntime() {
   runtime.bindCount = 0
   runtime.boundSockets = 0
@@ -1265,6 +1276,11 @@ describe('ComputerDevice', () => {
     runtime.dgramFailingAddresses = ['192.168.10.255']
     await device.startComputer()
 
+    expect(device.logs).toContainEqual([
+      'Wake-on-LAN packet for AA:BB:CC:DD:EE:FF to 192.168.10.255 failed',
+      new Error('send to 192.168.10.255 failed'),
+    ])
+
     runtime.dgramFailingAddresses = ['255.255.255.255']
     await device.startComputer()
 
@@ -1272,6 +1288,82 @@ describe('ComputerDevice', () => {
       '192.168.10.255',
       '255.255.255.255',
       '192.168.10.255',
+      '255.255.255.255',
+    ])
+  })
+
+  it('rejects when every destination fails for one of several MAC addresses', async () => {
+    const device = createDevice({
+      ipAddress: '10.0.0.23, 192.168.1.42',
+      macAddress: 'AA:BB:CC:DD:EE:FF, 11-22-33-44-55-66',
+    })
+
+    // The first MAC only reaches these; the second MAC still reaches 192.168.1.255.
+    runtime.dgramFailingAddresses = ['10.0.0.255', '255.255.255.255']
+
+    await expect(device.startComputer()).rejects.toThrow(
+      'Failed to send the Wake-on-LAN packet.'
+    )
+    expect(runtime.sentPackets.map(packet => packet.address)).toContain(
+      '192.168.1.255'
+    )
+    // The second MAC reached 192.168.1.255, but its failed limited broadcast is still logged.
+    expect(device.logs).toContainEqual([
+      'Wake-on-LAN packet for 11-22-33-44-55-66 to 255.255.255.255 failed',
+      new Error('send to 255.255.255.255 failed'),
+    ])
+  })
+
+  it('falls back to a /24 guess when no Homey subnet contains the computer', async () => {
+    runtime.networkInterfaces = {
+      eth0: [ipv4Interface('172.16.0.10', '255.255.0.0')],
+    }
+    const device = createDevice({
+      ipAddress: '192.168.68.57',
+      macAddress: 'AA:BB:CC:DD:EE:FF',
+    })
+
+    await device.startComputer()
+
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.68.255',
+      '255.255.255.255',
+    ])
+  })
+
+  it('ignores /0 and /32 interfaces when matching the Homey subnet', async () => {
+    runtime.networkInterfaces = {
+      tun0: [ipv4Interface('10.8.0.2', '0.0.0.0')],
+      wg0: [ipv4Interface('192.168.68.57', '255.255.255.255')],
+    }
+    const device = createDevice({
+      ipAddress: '192.168.68.57',
+      macAddress: 'AA:BB:CC:DD:EE:FF',
+    })
+
+    await device.startComputer()
+
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.68.255',
+      '255.255.255.255',
+    ])
+  })
+
+  it('uses the most specific Homey subnet when several contain the computer', async () => {
+    runtime.networkInterfaces = {
+      eth0: [ipv4Interface('192.168.0.10', '255.255.0.0')],
+      eth1: [ipv4Interface('192.168.68.10', '255.255.252.0')],
+      eth2: [ipv4Interface('192.0.0.10', '255.0.0.0')],
+    }
+    const device = createDevice({
+      ipAddress: '192.168.68.57',
+      macAddress: 'AA:BB:CC:DD:EE:FF',
+    })
+
+    await device.startComputer()
+
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.71.255',
       '255.255.255.255',
     ])
   })
