@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { NetworkInterfaceInfo } from 'node:os'
+import * as actualOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PublicKeyAuthMethod } from 'ssh2'
@@ -83,7 +85,9 @@ type RuntimeState = {
   defaultUuid: string
   destroyedSockets: number
   dgramSendError?: Error
+  dgramFailingAddresses: string[]
   ipChecks: string[]
+  networkInterfaces: Record<string, NetworkInterfaceInfo[]>
   pingCalls: Array<{
     args: string[]
     file: string
@@ -113,7 +117,9 @@ const runtime: RuntimeState = {
   broadcastCalls: [],
   defaultUuid: 'uuid-1',
   destroyedSockets: 0,
+  dgramFailingAddresses: [],
   ipChecks: [],
+  networkInterfaces: {},
   pingCalls: [],
   nativePingCalls: [],
   nativePingOutcomes: [],
@@ -136,7 +142,9 @@ function resetRuntime() {
   runtime.defaultUuid = 'uuid-1'
   runtime.destroyedSockets = 0
   runtime.dgramSendError = undefined
+  runtime.dgramFailingAddresses = []
   runtime.ipChecks = []
+  runtime.networkInterfaces = {}
   runtime.pingCalls = []
   runtime.nativePingCalls = []
   runtime.nativePingOutcomes = []
@@ -220,7 +228,11 @@ class FakeDgramSocket extends EventEmitter {
     })
 
     queueMicrotask(() => {
-      callback(runtime.dgramSendError)
+      callback(
+        runtime.dgramFailingAddresses.includes(address)
+          ? new Error(`send to ${address} failed`)
+          : runtime.dgramSendError
+      )
     })
   }
 
@@ -629,6 +641,14 @@ mock.module('node:net', () => ({
     isIP: isIPv4,
   },
   isIP: isIPv4,
+}))
+
+const fakeNetworkInterfaces = () => runtime.networkInterfaces
+
+mock.module('node:os', () => ({
+  ...actualOs,
+  default: { ...actualOs, networkInterfaces: fakeNetworkInterfaces },
+  networkInterfaces: fakeNetworkInterfaces,
 }))
 
 mock.module('node:timers', () => ({
@@ -1148,13 +1168,14 @@ describe('ComputerDevice', () => {
 
     await device.capabilityListeners.get('poweron')?.()
 
-    expect(runtime.bindCount).toBe(1)
-    expect(runtime.broadcastCalls).toEqual([true])
-    expect(runtime.sentPackets).toHaveLength(1)
-    expect(runtime.sentPackets[0]).toMatchObject({
-      address: '192.168.10.255',
-      port: 9,
-    })
+    expect(runtime.bindCount).toBe(2)
+    expect(runtime.broadcastCalls).toEqual([true, true])
+    expect(runtime.sentPackets).toHaveLength(2)
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.10.255',
+      '255.255.255.255',
+    ])
+    expect(runtime.sentPackets[0]?.port).toBe(9)
     expect(runtime.sentPackets[0]?.packet).toHaveLength(102)
   })
 
@@ -1170,12 +1191,89 @@ describe('ComputerDevice', () => {
 
     await device.capabilityListeners.get('poweron')?.()
 
-    expect(runtime.sentPackets).toHaveLength(2)
+    expect(runtime.sentPackets).toHaveLength(4)
     expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
       '10.0.0.255',
+      '255.255.255.255',
       '192.168.1.255',
+      '255.255.255.255',
     ])
-    expect(runtime.sentPackets.map(packet => packet.port)).toEqual([9, 9])
+    expect(runtime.sentPackets.map(packet => packet.port)).toEqual([9, 9, 9, 9])
+  })
+
+  it('uses the broadcast address of the matching Homey subnet', async () => {
+    runtime.networkInterfaces = {
+      docker0: [
+        {
+          address: '172.17.0.1',
+          cidr: '172.17.0.1/16',
+          family: 'IPv4',
+          internal: false,
+          mac: '02:42:00:00:00:01',
+          netmask: '255.255.0.0',
+        },
+      ],
+      lo: [
+        {
+          address: '127.0.0.1',
+          cidr: '127.0.0.1/8',
+          family: 'IPv4',
+          internal: true,
+          mac: '00:00:00:00:00:00',
+          netmask: '255.0.0.0',
+        },
+      ],
+      eth0: [
+        {
+          address: 'fe80::1',
+          cidr: 'fe80::1/64',
+          family: 'IPv6',
+          internal: false,
+          mac: '02:00:00:00:00:01',
+          netmask: 'ffff:ffff:ffff:ffff::',
+          scopeid: 2,
+        },
+        {
+          address: '192.168.68.10',
+          cidr: '192.168.68.10/22',
+          family: 'IPv4',
+          internal: false,
+          mac: '02:00:00:00:00:01',
+          netmask: '255.255.252.0',
+        },
+      ],
+    }
+    const device = createDevice({
+      ipAddress: '192.168.68.57',
+      macAddress: 'AA:BB:CC:DD:EE:FF',
+    })
+
+    await device.startComputer()
+
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.71.255',
+      '255.255.255.255',
+    ])
+  })
+
+  it('succeeds when only one broadcast destination accepts the packet', async () => {
+    const device = createDevice({
+      ipAddress: '192.168.10.42',
+      macAddress: 'AA:BB:CC:DD:EE:FF',
+    })
+
+    runtime.dgramFailingAddresses = ['192.168.10.255']
+    await device.startComputer()
+
+    runtime.dgramFailingAddresses = ['255.255.255.255']
+    await device.startComputer()
+
+    expect(runtime.sentPackets.map(packet => packet.address)).toEqual([
+      '192.168.10.255',
+      '255.255.255.255',
+      '192.168.10.255',
+      '255.255.255.255',
+    ])
   })
 
   it('wraps wake-on-lan transport failures with a device-level error', async () => {

@@ -2,7 +2,7 @@ import dgram from 'node:dgram'
 
 import { DEFAULTS } from '../constants.js'
 import { ComputerDriverSettings } from '../types.js'
-import { inferWolBroadcastAddress, parseMacAddress } from './settings.js'
+import { getWolBroadcastAddresses, parseMacAddress } from './settings.js'
 
 export async function sendWakeOnLan(settings: ComputerDriverSettings) {
   await Promise.all(
@@ -15,38 +15,49 @@ export async function sendWakeOnLan(settings: ComputerDriverSettings) {
       }
 
       const ipIndex = Math.min(index, settings.ipAddresses.length - 1)
-      const wolBroadcastAddress =
-        ipIndex >= 0
-          ? inferWolBroadcastAddress(settings.ipAddresses[ipIndex] ?? '')
-          : DEFAULTS.WOL_BROADCAST_ADDRESS
+      const wolBroadcastAddresses = getWolBroadcastAddresses(
+        settings.ipAddresses[ipIndex] ?? ''
+      )
 
-      await new Promise<void>((resolve, reject) => {
-        const socket = dgram.createSocket('udp4')
+      const results = await Promise.allSettled(
+        wolBroadcastAddresses.map(address =>
+          sendMagicPacket(magicPacket, address)
+        )
+      )
 
-        socket.once('error', error => {
-          socket.close()
-          reject(error)
-        })
-
-        socket.bind(() => {
-          socket.setBroadcast(true)
-          socket.send(
-            magicPacket,
-            DEFAULTS.WOL_PORT,
-            wolBroadcastAddress,
-            error => {
-              socket.close()
-
-              if (error) {
-                reject(error)
-                return
-              }
-
-              resolve()
-            }
-          )
-        })
-      })
+      if (results.every(result => result.status === 'rejected')) {
+        throw results[0]?.reason
+      }
     })
   )
+}
+
+function sendMagicPacket(magicPacket: Buffer, wolBroadcastAddress: string) {
+  return new Promise<void>((resolve, reject) => {
+    const socket = dgram.createSocket('udp4')
+
+    socket.once('error', error => {
+      socket.close()
+      reject(error)
+    })
+
+    socket.bind(() => {
+      socket.setBroadcast(true)
+      socket.send(
+        magicPacket,
+        DEFAULTS.WOL_PORT,
+        wolBroadcastAddress,
+        error => {
+          socket.close()
+
+          if (error) {
+            reject(error)
+            return
+          }
+
+          resolve()
+        }
+      )
+    })
+  })
 }
