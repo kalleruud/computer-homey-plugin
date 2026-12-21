@@ -42,23 +42,30 @@
           "no": "Overvåkingsmetode"
         },
         "hint": {
-          "en": "SSH + ping checks SSH availability and reachability; ICMP only uses ping without checking SSH or requiring credentials. ICMP requires a working ping environment and replies from the target; blocked ICMP can make a running computer appear offline.",
-          "no": "SSH + ping sjekker SSH og tilgjengelighet; kun ICMP bruker ping uten å sjekke SSH eller kreve innlogging. ICMP krever et fungerende ping-miljø og svar fra målet; blokkert ICMP kan vise en påslått datamaskin som frakoblet."
+          "en": "ICMP sends a ping. SSH checks the SSH port without logging in. With fallback, Homey pings only if no address answers on the SSH port. Blocked pings can make a computer appear offline. Battery monitoring still uses SSH.",
+          "no": "ICMP sender ping. SSH sjekker SSH-porten uten å logge inn. Med ICMP som reserve sender Homey bare ping hvis ingen adresser svarer på SSH-porten. Blokkert ping kan få en datamaskin til å vises som frakoblet. Batteriovervåking bruker fortsatt SSH."
         },
-        "value": "ssh-ping",
+        "value": "icmp",
         "values": [
-          {
-            "id": "ssh-ping",
-            "label": {
-              "en": "SSH + ping (default)",
-              "no": "SSH + ping (standard)"
-            }
-          },
           {
             "id": "icmp",
             "label": {
-              "en": "ICMP only",
-              "no": "Kun ICMP"
+              "en": "ICMP only (default)",
+              "no": "Kun ICMP (standard)"
+            }
+          },
+          {
+            "id": "ssh",
+            "label": {
+              "en": "SSH only",
+              "no": "Kun SSH"
+            }
+          },
+          {
+            "id": "ssh-ping",
+            "label": {
+              "en": "SSH with ICMP fallback",
+              "no": "SSH med ICMP som reserve"
             }
           }
         ]

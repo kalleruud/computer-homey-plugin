@@ -6,7 +6,7 @@ Wake, monitor, and power down your computer from Homey.
 
 - Start a computer with Wake-on-LAN, or over SSH with an optional custom power-on command.
 - Shut down the computer over SSH, with an optional custom shutdown command.
-- Monitor whether the computer is reachable, using SSH, ping (ICMP), or both.
+- Monitor whether the computer is reachable, using ICMP (ping), SSH, or SSH with ICMP fallback.
 - Show power state and uptime as device capabilities.
 - Monitor laptop battery level, with Flows that trigger on configurable thresholds.
 - Authenticate SSH with a password or a private key, including encrypted keys.
@@ -49,11 +49,18 @@ Wake, monitor, and power down your computer from Homey.
 1. If you want remote shutdown, enter the SSH username, password, and port.
 1. Test the on/off control from Homey.
 
+## Monitoring method
+
+- **ICMP only (default)** sends a ping to each address. A firewall that blocks ping can make an awake computer appear offline.
+- **SSH only** checks whether the configured SSH port accepts a TCP connection without logging in.
+- **SSH with ICMP fallback** checks the SSH port on each address first. If none respond, Homey pings all addresses. A ping reply marks the computer online with an SSH warning.
+
+Any responding address counts as online. Computers previously set to **SSH + ping** use the fallback mode. Select **ICMP only** to avoid SSH status checks. Network traffic can still wake some computers, and optional battery monitoring and SSH power commands still use SSH.
+
 ## Notes
 
 - Wake-on-LAN must be enabled in the computer BIOS or UEFI and operating system.
-- Windows: OpenSSH server must be installed and running.
-- The app marks the computer as online when SSH responds. If ping works but SSH does not, Homey shows the computer as on with a connectivity warning.
+- Windows requires a running OpenSSH server for SSH features.
 - Linux and macOS shutdown uses `sudo shutdown -h now`, so the configured SSH account must be allowed to run that command.
 
 # Credits

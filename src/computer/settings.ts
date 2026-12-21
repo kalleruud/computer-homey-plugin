@@ -51,7 +51,10 @@ export function getComputerSettings(
 ): ComputerDriverSettings {
   return {
     monitoringMethod:
-      settings.monitoringMethod === 'icmp' ? 'icmp' : 'ssh-ping',
+      settings.monitoringMethod === 'ssh' ||
+      settings.monitoringMethod === 'ssh-ping'
+        ? settings.monitoringMethod
+        : 'icmp',
     batteryMonitoring: settings.batteryMonitoring === true,
     ipAddresses: parseCommaSeparatedSegments(settings.ipAddress),
     macAddresses: parseCommaSeparatedSegments(settings.macAddress),

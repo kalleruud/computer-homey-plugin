@@ -12,13 +12,18 @@ Dette gjør appen
 Før du legger til en enhet
 - Aktiver Wake-on-LAN i datamaskinens BIOS eller UEFI og operativsystem.
 - Gi datamaskinen en fast lokal IP-adresse eller DHCP-reservasjon.
-- Aktiver SSH på datamaskinen.
-- Noter datamaskinens IP-adresse, MAC-adresse, SSH-port, brukernavn og passord.
+- Aktiver SSH hvis du bruker SSH-funksjoner.
+- Noter datamaskinens IP-adresse og MAC-adresse samt SSH-innstillinger ved behov.
 - For Linux og macOS må SSH-brukeren ha lov til å kjøre `sudo shutdown -h now`.
 
 Slik fungerer det
 - Når du slår på enheten, sendes en Wake-on-LAN-pakke.
 - Når du slår av enheten, kobler appen til via SSH og kjører den konfigurerte avslåingskommandoen.
-- Nettstatus sjekkes først med SSH. Hvis SSH er utilgjengelig, men ping svarer, viser Homey en tilkoblingsadvarsel.
+- Homey viser datamaskinen som tilkoblet hvis minst én av adressene svarer.
 
-Kun ICMP kan velges i enhetsinnstillingene og krever ikke SSH-innlogging eller sjekker SSH. Standardvalget SSH + ping sjekker begge samtidig. ICMP bruker systemets ping-kommando eller innebygd ICMP-støtte når kommandoen er utilgjengelig, og krever ICMP-tillatelser og svar fra målet; blokkert ICMP eller tidsavbrudd kan vise en påslått datamaskin som frakoblet. Hvis ping ikke kan kjøres, vises en overvåkingsadvarsel og sist kjente status beholdes til overvåkingen fungerer igjen automatisk. SSH-strømstyring krever fortsatt gyldige SSH-innstillinger.
+Overvåkingsmetode
+- Kun ICMP (standard) sender ping. Blokkert ping kan få en påslått datamaskin til å vises som frakoblet. Hvis verken systemets ping-kommando eller den innebygde ICMP-funksjonen virker, viser Homey en advarsel og beholder sist kjente status til overvåkingen fungerer igjen.
+- Kun SSH sjekker SSH-porten uten å logge inn.
+- SSH med ICMP som reserve sender bare ping hvis ingen adresser svarer på SSH-porten. Hvis datamaskinen svarer på ping, vises den som tilkoblet med en SSH-advarsel. Dette erstatter SSH + ping for eksisterende enheter.
+
+Nettverkssjekker kan vekke enkelte datamaskiner. Batteriovervåking og strømstyring via SSH krever fortsatt SSH-innlogging.

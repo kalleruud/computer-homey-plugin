@@ -10,7 +10,7 @@ export type DeviceSettingsEvent = Parameters<
 >[0]
 
 export type ComputerDriverSettings = {
-  monitoringMethod: 'ssh-ping' | 'icmp'
+  monitoringMethod: 'icmp' | 'ssh' | 'ssh-ping'
   batteryMonitoring?: boolean
   ipAddresses: string[]
   macAddresses: string[]

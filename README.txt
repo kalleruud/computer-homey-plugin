@@ -13,13 +13,18 @@ What this app does
 Before you add a device
 - Enable Wake-on-LAN in the computer BIOS or UEFI and operating system.
 - Give the computer a stable local IP address or DHCP reservation (one per interface you use; you can list them all, separated by commas).
-- Enable SSH on the computer.
-- Note each IP address and MAC address you need (comma-separated if the PC has more than one active interface, e.g. Wi-Fi and LAN), plus SSH port, username, and password.
+- Enable SSH if you use SSH features.
+- Note each IP address and MAC address you need (comma-separated if the PC has more than one active interface, e.g. Wi-Fi and LAN), plus SSH settings if needed.
 - For Linux and macOS, make sure the SSH user is allowed to run `sudo shutdown -h now`.
 
 How it works
 - Turning the device on sends a Wake-on-LAN magic packet for each configured MAC (broadcast is still inferred from the paired IP in the list).
 - Turning the device off connects over SSH on each configured IP until one succeeds and runs the configured shutdown command.
-- The online state is checked across all IPs: SSH is tried on every address in parallel with ping fallback; if any address answers, the computer counts as online. If SSH is unavailable everywhere but ping still responds on at least one, Homey shows a connectivity warning.
+- Homey shows the computer as online if any configured address responds.
 
-ICMP-only monitoring can be selected in device settings and does not check SSH availability or require SSH credentials. The default SSH + ping mode checks both concurrently. ICMP uses the system ping command or a bundled native ICMP fallback when the command is unavailable, and requires ICMP socket permissions and target replies; blocked ICMP or a timeout can make a running computer appear offline. If ping cannot run, an ICMP monitoring warning is shown and the last known state is retained until monitoring recovers automatically. SSH power controls still require valid SSH settings.
+Monitoring method
+- ICMP only (default) sends a ping. Blocked pings can make a running computer appear offline. If neither the system ping command nor the built-in ICMP tool can run, Homey warns you and keeps the last known state until monitoring recovers.
+- SSH only checks the SSH port without logging in.
+- SSH with ICMP fallback pings only if no address answers on the SSH port. A ping reply shows the computer as online with an SSH warning. This replaces SSH + ping for existing devices.
+
+Network checks can wake some computers. Battery monitoring and SSH power controls still require SSH credentials.
