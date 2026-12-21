@@ -1040,6 +1040,7 @@ describe('ComputerDevice', () => {
 
   it('initializes capabilities, listeners, and polling through device.mts', async () => {
     const device = createDevice({
+      monitoringMethod: 'ssh',
       ipAddress: ' 192.168.1.20 ',
       macAddress: ' AA-BB-CC-DD-EE-FF ',
       pollIntervalSeconds: 2,
@@ -1102,6 +1103,7 @@ describe('ComputerDevice', () => {
 
   it('restarts polling when settings change and surfaces validation warnings', async () => {
     const device = createDevice({
+      monitoringMethod: 'ssh',
       ipAddress: '192.168.1.20',
       pollIntervalSeconds: 'fast',
       sshPort: 22,
@@ -1113,6 +1115,7 @@ describe('ComputerDevice', () => {
     const firstIntervalId = getOnlyInterval(device).id
     device.settings = {
       ipAddress: '192.168.1.20',
+      monitoringMethod: 'ssh',
       pollIntervalSeconds: 99999,
       sshPort: 70_000,
     }
@@ -1131,6 +1134,7 @@ describe('ComputerDevice', () => {
 
   it('uses ping fallback and only logs a missing ping command once', async () => {
     const device = createDevice({
+      monitoringMethod: 'ssh-ping',
       ipAddress: '192.168.1.20',
       sshPort: 22,
     })
@@ -1750,12 +1754,14 @@ describe('ComputerDevice', () => {
 
   it('considers machine online when any configured IP responds over ssh', async () => {
     const device = createDevice({
+      monitoringMethod: 'ssh-ping',
       ipAddress: ' 192.168.1.20 , 192.168.1.21 ',
       sshPort: 22,
     })
 
     runtime.tcpOutcomes = ['timeout', 'connect']
     await device.onInit()
+    expect(runtime.pingCalls).toHaveLength(0)
 
     expect(device.getCapabilityValue('connected')).toBe(true)
     expect(runtime.tcpCalls).toEqual([
@@ -1766,6 +1772,7 @@ describe('ComputerDevice', () => {
 
   it('considers machine online when any configured IP responds to ping', async () => {
     const device = createDevice({
+      monitoringMethod: 'ssh-ping',
       ipAddress: ' 192.168.1.20 , 192.168.1.21 ',
       sshPort: 22,
     })
@@ -1893,15 +1900,71 @@ describe('ComputerDevice', () => {
     expect(device.errorCalls).toHaveLength(0)
   })
 
-  it('keeps successful SSH observations when ping is unavailable', async () => {
-    const device = createDevice({ ipAddress: '192.168.1.20' })
+  it('defaults to ICMP for missing or unknown monitoring methods', async () => {
+    for (const monitoringMethod of [undefined, 'unknown']) {
+      const device = createDevice({
+        ipAddress: '192.168.1.20',
+        monitoringMethod,
+      })
+      await device.onInit()
+      expect(device.getCapabilityValue('connected')).toBe(true)
+      expect(device.warning).toBeUndefined()
+    }
+    expect(runtime.pingCalls).toHaveLength(2)
+    expect(runtime.tcpCalls).toHaveLength(0)
+    expect(runtime.sshConnectConfigs).toHaveLength(0)
+  })
+
+  it('checks only the SSH port and never pings on SSH failure', async () => {
+    const device = createDevice({
+      monitoringMethod: 'ssh',
+      ipAddress: '192.168.1.20',
+      sshPort: 2222,
+    })
+    runtime.tcpOutcomes = ['error', 'connect', 'timeout']
+    await device.onInit()
+    expect(device.getCapabilityValue('connected')).toBe(false)
+    await runScheduledPoll(device)
+    expect(device.getCapabilityValue('connected')).toBe(true)
+    await runScheduledPoll(device)
+    expect(device.getCapabilityValue('connected')).toBe(false)
+    expect(device.warning).toBeUndefined()
+    expect(runtime.tcpCalls[0]).toEqual({ host: '192.168.1.20', port: 2222 })
+    expect(runtime.pingCalls).toHaveLength(0)
+    expect(runtime.sshConnectConfigs).toHaveLength(0)
+  })
+
+  it('waits for all SSH probes before falling back and clears the warning on recovery', async () => {
+    const device = createDevice({
+      monitoringMethod: 'ssh-ping',
+      ipAddress: '192.168.1.20,192.168.1.21',
+    })
+    runtime.tcpOutcomes = [
+      'error',
+      'timeout',
+      'connect',
+      'timeout',
+      'error',
+      'error',
+    ]
     runtime.pingOutcomes = [
-      Object.assign(new Error('missing'), { code: 'ENOENT' }),
+      null,
+      null,
+      new Error('timeout'),
+      new Error('timeout'),
     ]
     await device.onInit()
-    expect(runtime.tcpCalls).toHaveLength(1)
-    expect(device.getCapabilityValue('connected')).toBe(true)
+    expect(runtime.pingCalls).toHaveLength(2)
+    expect(device.warning).toBe(
+      'Computer is reachable, but SSH is unavailable.'
+    )
+    await runScheduledPoll(device)
+    expect(runtime.pingCalls).toHaveLength(2)
     expect(device.warning).toBeUndefined()
+    expect(device.getCapabilityValue('connected')).toBe(true)
+    await runScheduledPoll(device)
+    expect(runtime.pingCalls).toHaveLength(4)
+    expect(device.getCapabilityValue('connected')).toBe(false)
   })
 
   it('logs lifecycle events and stops polling when the device is removed', async () => {
@@ -1970,7 +2033,7 @@ describe('Laptop battery monitoring', () => {
 
   it('adds optional capability, aggregates capacities and clears failed/offline readings', async () => {
     const { device } = await laptop()
-    runtime.tcpOutcomes = ['connect', 'connect', 'timeout']
+    runtime.pingOutcomes = [null, null, new Error('timeout')]
     runtime.sshScenarios = [
       { closeCode: 0, stdoutChunks: ['20|20|100|energy\n80|240|300|energy'] },
       { closeCode: 1 },

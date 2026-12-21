@@ -68,71 +68,48 @@ async function pollComputerConnectionState(
     }
   }
 
-  const [sshResults, pingResults] = await Promise.all([
-    settings.monitoringMethod === 'icmp'
-      ? Promise.resolve([])
-      : Promise.all(
-          settings.ipAddresses.map(async ipAddress => {
-            debugLog(
-              device,
-              `Monitor: ssh probe ${ipAddress}:${settings.sshPort.toString()}`
-            )
-            return probeTcpPort(ipAddress, settings.sshPort)
-          })
-        ),
-    Promise.all(
-      settings.ipAddresses.map(async ipAddress => {
-        debugLog(device, `Monitor: ping probe ${ipAddress}`)
-        return probePing(ipAddress, onMissingPingCommand)
+  const { monitoringMethod, ipAddresses, sshPort } = settings
+  if (monitoringMethod !== 'icmp') {
+    const sshResults = await Promise.all(
+      ipAddresses.map(async ipAddress => {
+        const result = await probeTcpPort(ipAddress, sshPort)
+        debugLog(
+          device,
+          `Monitor: SSH ${ipAddress}:${sshPort} reachable=${result}`
+        )
+        return result
       })
-    ),
-  ])
-
-  const formatProbeRow = (ips: string[], results: Array<boolean | undefined>) =>
-    ips
-      .map((ip, index) => `${ip}:${results[index] === true ? 'ok' : 'no'}`)
-      .join(', ')
-
-  const sshRow = formatProbeRow(settings.ipAddresses, sshResults)
-  const pingRow = formatProbeRow(settings.ipAddresses, pingResults)
-
-  if (sshResults.includes(true)) {
-    debugLog(
-      device,
-      `Monitor: batch results ssh=[${sshRow}] ping=[${pingRow}] online=true warning=none`
     )
-    return {
-      isOnline: true,
+    const isOnline = sshResults.includes(true)
+    if (isOnline || monitoringMethod === 'ssh') {
+      return { isOnline }
     }
   }
 
-  if (pingResults.includes(true)) {
-    const warning =
-      settings.monitoringMethod === 'icmp'
-        ? undefined
-        : SSH_UNAVAILABLE_WARNING_KEY
-    debugLog(
-      device,
-      `Monitor: batch results ssh=[${sshRow}] ping=[${pingRow}] online=true warning=${warning ?? 'none'}`
-    )
-    return {
-      isOnline: true,
-      warning,
-    }
-  }
-
-  if (settings.monitoringMethod === 'icmp' && pingResults.includes(undefined)) {
-    return { warning: 'warnings.icmpUnavailable' }
-  }
-
-  debugLog(
-    device,
-    `Monitor: batch results ssh=[${sshRow}] ping=[${pingRow}] online=false warning=none`
+  const pingResults = await Promise.all(
+    ipAddresses.map(async ipAddress => {
+      const result = await probePing(ipAddress, onMissingPingCommand)
+      debugLog(
+        device,
+        `Monitor: ping ${ipAddress} reachable=${result ?? 'unknown'}`
+      )
+      return result
+    })
   )
 
-  return {
-    isOnline: false,
+  if (pingResults.includes(true)) {
+    return {
+      isOnline: true,
+      warning:
+        monitoringMethod === 'ssh-ping'
+          ? SSH_UNAVAILABLE_WARNING_KEY
+          : undefined,
+    }
   }
+  if (monitoringMethod === 'icmp' && pingResults.includes(undefined)) {
+    return { warning: 'warnings.icmpUnavailable' }
+  }
+  return { isOnline: false }
 }
 
 async function refreshComputerState(
@@ -150,7 +127,7 @@ async function refreshComputerState(
   try {
     debugLog(
       device,
-      `Polling computer status for ${settings.ipAddresses.join(', ') || '<missing ip>'} on SSH port ${settings.sshPort.toString()}`
+      `Polling computer status for ${settings.ipAddresses.join(', ') || '<missing ip>'} using ${settings.monitoringMethod}`
     )
 
     const connectionState = await pollComputerConnectionState(
